@@ -1,6 +1,6 @@
 // Main Application Entry Point
 
-import { fetchModels, fetchModelFile, deleteModel, getModelFileUrl } from './api.js';
+import { fetchModels, fetchModelFile, deleteModel, getModelFileUrl, fetchFaceColors, setFaceColor as saveFaceColor, resetAllFaceColors } from './api.js';
 import { initUpload, formatFileSize } from './upload.js';
 import Viewer3D from './viewer.js';
 import { loadSTEPFile, preloadOCCT } from './stepLoader.js';
@@ -9,6 +9,8 @@ import { loadSTEPFile, preloadOCCT } from './stepLoader.js';
 let models = [];
 let selectedModelId = null;
 let viewer = null;
+let faceSelectionMode = false;
+let currentSelectedFaceIndex = null;
 
 // DOM Elements
 const modelList = document.getElementById('modelList');
@@ -28,6 +30,16 @@ const toggleGridBtn = document.getElementById('toggleGridBtn');
 const modelColorPicker = document.getElementById('modelColorPicker');
 const resetColorBtn = document.getElementById('resetColorBtn');
 const presetColors = document.querySelectorAll('.preset-color');
+const toggleFaceSelectBtn = document.getElementById('toggleFaceSelectBtn');
+
+// Face color popup elements
+const faceColorPopup = document.getElementById('faceColorPopup');
+const faceIndexDisplay = document.getElementById('faceIndexDisplay');
+const faceColorInput = document.getElementById('faceColorInput');
+const closeFacePopupBtn = document.getElementById('closeFacePopupBtn');
+const resetFaceColorBtn = document.getElementById('resetFaceColorBtn');
+const applyFaceColorBtn = document.getElementById('applyFaceColorBtn');
+const facePresetColors = document.querySelectorAll('.face-preset');
 
 /**
  * Initialize the application
@@ -80,6 +92,141 @@ async function init() {
       modelColorPicker.value = color;
     });
   });
+  
+  // Face selection mode toggle
+  toggleFaceSelectBtn.addEventListener('click', toggleFaceSelectionMode);
+  
+  // Face color popup events
+  closeFacePopupBtn.addEventListener('click', closeFaceColorPopup);
+  applyFaceColorBtn.addEventListener('click', applyFaceColor);
+  resetFaceColorBtn.addEventListener('click', resetCurrentFaceColor);
+  
+  // Face color input change
+  faceColorInput.addEventListener('input', (e) => {
+    if (currentSelectedFaceIndex !== null) {
+      viewer.setFaceColor(currentSelectedFaceIndex, e.target.value);
+    }
+  });
+  
+  // Face preset colors
+  facePresetColors.forEach(btn => {
+    btn.addEventListener('click', () => {
+      const color = btn.dataset.color;
+      faceColorInput.value = color;
+      if (currentSelectedFaceIndex !== null) {
+        viewer.setFaceColor(currentSelectedFaceIndex, color);
+      }
+    });
+  });
+  
+  // Close popup when clicking outside
+  document.addEventListener('click', (e) => {
+    if (!faceColorPopup.contains(e.target) && 
+        !e.target.closest('#viewer3D') &&
+        !faceColorPopup.classList.contains('hidden')) {
+      closeFaceColorPopup();
+    }
+  });
+}
+
+// =============================================
+// Face Selection Mode Functions
+// =============================================
+
+function toggleFaceSelectionMode() {
+  faceSelectionMode = !faceSelectionMode;
+  toggleFaceSelectBtn.classList.toggle('face-select-active', faceSelectionMode);
+  
+  if (faceSelectionMode) {
+    viewer.enableFaceSelection(handleFaceClick, handleFaceHover);
+    showToast('Modo selección de caras activado', 'success');
+  } else {
+    viewer.disableFaceSelection();
+    closeFaceColorPopup();
+    showToast('Modo selección de caras desactivado', 'success');
+  }
+}
+
+function handleFaceClick(faceIndex, mesh, position) {
+  currentSelectedFaceIndex = faceIndex;
+  
+  // Get current color of the face
+  const currentColor = viewer.getFaceColor(faceIndex) || '#00d4ff';
+  faceColorInput.value = currentColor;
+  faceIndexDisplay.textContent = faceIndex;
+  
+  // Position and show popup
+  showFaceColorPopup(position.x, position.y);
+}
+
+function handleFaceHover(faceIndex, mesh) {
+  // Optional: Update status bar or tooltip
+}
+
+function showFaceColorPopup(x, y) {
+  // Position popup near click, but keep it on screen
+  const popupWidth = 220;
+  const popupHeight = 200;
+  const padding = 10;
+  
+  let left = x + padding;
+  let top = y + padding;
+  
+  // Adjust if would go off right edge
+  if (left + popupWidth > window.innerWidth) {
+    left = x - popupWidth - padding;
+  }
+  
+  // Adjust if would go off bottom
+  if (top + popupHeight > window.innerHeight) {
+    top = y - popupHeight - padding;
+  }
+  
+  faceColorPopup.style.left = `${left}px`;
+  faceColorPopup.style.top = `${top}px`;
+  faceColorPopup.classList.remove('hidden');
+}
+
+function closeFaceColorPopup() {
+  faceColorPopup.classList.add('hidden');
+  currentSelectedFaceIndex = null;
+  viewer.clearSelection();
+}
+
+async function applyFaceColor() {
+  if (currentSelectedFaceIndex === null || !selectedModelId) return;
+  
+  const color = faceColorInput.value;
+  
+  try {
+    // Save to database
+    await saveFaceColor(selectedModelId, currentSelectedFaceIndex, color);
+    showToast('Color guardado', 'success');
+    closeFaceColorPopup();
+  } catch (error) {
+    console.error('Error saving face color:', error);
+    showToast('Error al guardar el color', 'error');
+  }
+}
+
+async function resetCurrentFaceColor() {
+  if (currentSelectedFaceIndex === null || !selectedModelId) return;
+  
+  try {
+    // Reset in viewer
+    viewer.resetFaceColor(currentSelectedFaceIndex);
+    
+    // Get the new color for the input
+    const newColor = viewer.getFaceColor(currentSelectedFaceIndex) || '#00d4ff';
+    faceColorInput.value = newColor;
+    
+    // Delete from database (we'll implement a delete endpoint or just save the original color)
+    await saveFaceColor(selectedModelId, currentSelectedFaceIndex, newColor);
+    showToast('Color restaurado', 'success');
+  } catch (error) {
+    console.error('Error resetting face color:', error);
+    showToast('Error al restaurar el color', 'error');
+  }
 }
 
 /**
@@ -174,6 +321,9 @@ async function handleSelectModel(id) {
   
   selectedModelId = id;
   
+  // Close face popup if open
+  closeFaceColorPopup();
+  
   // Update UI
   modelList.querySelectorAll('.model-item').forEach(item => {
     item.classList.toggle('active', parseInt(item.dataset.id) === id);
@@ -184,19 +334,35 @@ async function handleSelectModel(id) {
   loadingOverlay.classList.remove('hidden');
   
   try {
-    // Fetch and load model
-    const fileBuffer = await fetchModelFile(id);
+    // Fetch model file and saved colors in parallel
+    const [fileBuffer, savedColors] = await Promise.all([
+      fetchModelFile(id),
+      fetchFaceColors(id).catch(() => ({})) // Return empty object if no colors saved
+    ]);
+    
+    // Load STEP file
     const model3D = await loadSTEPFile(fileBuffer);
     
     // Load into viewer
     const info = viewer.loadModel(model3D);
     
+    // Apply saved colors
+    if (Object.keys(savedColors).length > 0) {
+      viewer.applySavedColors(savedColors);
+    }
+    
     // Update model info
     const selectedModel = models.find(m => m.id === id);
-    modelInfo.textContent = `${selectedModel.name} · ${info.vertices.toLocaleString()} vértices · ${info.faces.toLocaleString()} caras`;
+    const faceCount = viewer.getFaceCount();
+    modelInfo.textContent = `${selectedModel.name} · ${info.vertices.toLocaleString()} vértices · ${faceCount} caras`;
     
     // Hide loading
     loadingOverlay.classList.add('hidden');
+    
+    // Re-enable face selection if mode was active
+    if (faceSelectionMode) {
+      viewer.enableFaceSelection(handleFaceClick, handleFaceHover);
+    }
     
   } catch (error) {
     console.error('Error loading model:', error);

@@ -106,8 +106,9 @@ export async function loadSTEPFile(buffer) {
   // Create a group to hold all meshes
   const group = new THREE.Group();
   
-  // Process each mesh in the result
-  for (const resultMesh of result.meshes) {
+  // Process each mesh in the result with unique face index
+  for (let faceIndex = 0; faceIndex < result.meshes.length; faceIndex++) {
+    const resultMesh = result.meshes[faceIndex];
     const geometry = new THREE.BufferGeometry();
     
     // Set vertices - ensure it's a Float32Array
@@ -158,7 +159,9 @@ export async function loadSTEPFile(buffer) {
     
     // Create mesh and add to group
     const mesh = new THREE.Mesh(geometry, material);
+    mesh.userData.faceIndex = faceIndex;  // Unique face identifier
     mesh.userData.originalColor = color;
+    mesh.name = `face_${faceIndex}`;
     group.add(mesh);
   }
   
@@ -216,5 +219,23 @@ export async function preloadOCCT() {
   } catch (error) {
     console.warn('OCCT preload failed:', error);
   }
+}
+
+/**
+ * Apply saved colors to a model
+ * @param {THREE.Group} model - The model group
+ * @param {Object} colors - Object with faceIndex: color pairs
+ */
+export function applySavedColors(model, colors) {
+  if (!model || !colors) return;
+  
+  model.traverse((child) => {
+    if (child.isMesh && child.userData.faceIndex !== undefined) {
+      const savedColor = colors[child.userData.faceIndex];
+      if (savedColor) {
+        child.material.color.set(savedColor);
+      }
+    }
+  });
 }
 

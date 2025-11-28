@@ -32,3 +32,15 @@ CREATE TABLE IF NOT EXISTS model_metadata (
     INDEX idx_model_id (model_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Face colors table for storing persistent colors per face
+CREATE TABLE IF NOT EXISTS face_colors (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    model_id INT NOT NULL,
+    face_index INT NOT NULL,
+    color VARCHAR(7) NOT NULL,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    FOREIGN KEY (model_id) REFERENCES models(id) ON DELETE CASCADE,
+    UNIQUE KEY unique_face (model_id, face_index),
+    INDEX idx_model_id (model_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+

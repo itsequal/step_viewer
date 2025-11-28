@@ -146,3 +146,80 @@ export async function fetchModelFile(id) {
   return response.arrayBuffer();
 }
 
+// =============================================
+// Face Colors API
+// =============================================
+
+/**
+ * Get all face colors for a model
+ * @param {number} modelId - Model ID
+ * @returns {Promise<Object>} Object with faceIndex: color pairs
+ */
+export async function fetchFaceColors(modelId) {
+  const response = await fetch(`${API_BASE}/models/${modelId}/colors`);
+  
+  if (!response.ok) {
+    throw new Error('Error al cargar los colores');
+  }
+  
+  return response.json();
+}
+
+/**
+ * Set color for a specific face
+ * @param {number} modelId - Model ID
+ * @param {number} faceIndex - Face index
+ * @param {string} color - Hex color (#RRGGBB)
+ * @returns {Promise<Object>} Response
+ */
+export async function setFaceColor(modelId, faceIndex, color) {
+  const response = await fetch(`${API_BASE}/models/${modelId}/faces/${faceIndex}/color`, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({ color })
+  });
+  
+  if (!response.ok) {
+    throw new Error('Error al guardar el color');
+  }
+  
+  return response.json();
+}
+
+/**
+ * Delete color for a specific face
+ * @param {number} modelId - Model ID
+ * @param {number} faceIndex - Face index
+ * @returns {Promise<Object>} Response
+ */
+export async function deleteFaceColor(modelId, faceIndex) {
+  const response = await fetch(`${API_BASE}/models/${modelId}/faces/${faceIndex}/color`, {
+    method: 'DELETE'
+  });
+  
+  if (!response.ok) {
+    throw new Error('Error al eliminar el color');
+  }
+  
+  return response.json();
+}
+
+/**
+ * Reset all face colors for a model
+ * @param {number} modelId - Model ID
+ * @returns {Promise<Object>} Response
+ */
+export async function resetAllFaceColors(modelId) {
+  const response = await fetch(`${API_BASE}/models/${modelId}/colors`, {
+    method: 'DELETE'
+  });
+  
+  if (!response.ok) {
+    throw new Error('Error al restablecer los colores');
+  }
+  
+  return response.json();
+}
+

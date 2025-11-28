@@ -113,6 +113,15 @@
                 </svg>
               </button>
             </div>
+            <div class="toolbar-divider"></div>
+            <button id="toggleFaceSelectBtn" class="tool-btn" title="Modo selección de caras">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12 3l9 4.5-9 4.5-9-4.5L12 3z"/>
+                <path d="M3 7.5v9l9 4.5"/>
+                <path d="M21 7.5v9l-9 4.5"/>
+                <circle cx="12" cy="12" r="2" fill="currentColor"/>
+              </svg>
+            </button>
           </div>
           <div class="toolbar-info">
             <span id="modelInfo">Selecciona un modelo para visualizar</span>
@@ -215,6 +224,36 @@
 
     <!-- Toast Notifications -->
     <div id="toastContainer" class="toast-container"></div>
+
+    <!-- Face Color Picker Popup -->
+    <div id="faceColorPopup" class="face-color-popup hidden">
+      <div class="face-popup-header">
+        <span>Cara #<span id="faceIndexDisplay">0</span></span>
+        <button id="closeFacePopupBtn" class="close-popup-btn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="18" y1="6" x2="6" y2="18"/>
+            <line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+      <div class="face-popup-body">
+        <input type="color" id="faceColorInput" class="face-color-input" value="#00d4ff">
+        <div class="face-preset-colors">
+          <button class="face-preset" data-color="#00d4ff" style="background:#00d4ff"></button>
+          <button class="face-preset" data-color="#ff6b6b" style="background:#ff6b6b"></button>
+          <button class="face-preset" data-color="#51cf66" style="background:#51cf66"></button>
+          <button class="face-preset" data-color="#ffd43b" style="background:#ffd43b"></button>
+          <button class="face-preset" data-color="#ffffff" style="background:#ffffff"></button>
+          <button class="face-preset" data-color="#748ffc" style="background:#748ffc"></button>
+          <button class="face-preset" data-color="#f06595" style="background:#f06595"></button>
+          <button class="face-preset" data-color="#adb5bd" style="background:#adb5bd"></button>
+        </div>
+      </div>
+      <div class="face-popup-footer">
+        <button id="resetFaceColorBtn" class="btn btn-ghost btn-sm">Restaurar</button>
+        <button id="applyFaceColorBtn" class="btn btn-primary btn-sm">Aplicar</button>
+      </div>
+    </div>
   </div>
 
   <script type="module" src="/js/main.js"></script>

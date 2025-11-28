@@ -16,6 +16,19 @@ class Viewer3D {
     this.isWireframe = false;
     this.showGrid = true;
     
+    // Face selection
+    this.raycaster = new THREE.Raycaster();
+    this.mouse = new THREE.Vector2();
+    this.hoveredMesh = null;
+    this.selectedMesh = null;
+    this.faceSelectionEnabled = false;
+    this.onFaceClick = null;
+    this.onFaceHover = null;
+    
+    // Highlight colors
+    this.highlightColor = new THREE.Color(0xffff00);
+    this.selectColor = new THREE.Color(0xff9900);
+    
     this.init();
   }
   
@@ -56,11 +69,126 @@ class Viewer3D {
     // Grid
     this.setupGrid();
     
+    // Mouse events for face selection
+    this.setupMouseEvents();
+    
     // Handle resize
     window.addEventListener('resize', () => this.onResize());
     
     // Start animation loop
     this.animate();
+  }
+  
+  setupMouseEvents() {
+    // Track mouse position
+    this.canvas.addEventListener('mousemove', (e) => this.onMouseMove(e));
+    this.canvas.addEventListener('click', (e) => this.onMouseClick(e));
+    this.canvas.addEventListener('mouseleave', () => this.clearHover());
+  }
+  
+  onMouseMove(event) {
+    if (!this.faceSelectionEnabled || !this.currentModel) return;
+    
+    // Calculate mouse position in normalized device coordinates
+    const rect = this.canvas.getBoundingClientRect();
+    this.mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+    this.mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+    
+    // Update raycaster
+    this.raycaster.setFromCamera(this.mouse, this.camera);
+    
+    // Find intersections with model meshes
+    const meshes = [];
+    this.currentModel.traverse((child) => {
+      if (child.isMesh) meshes.push(child);
+    });
+    
+    const intersects = this.raycaster.intersectObjects(meshes, false);
+    
+    if (intersects.length > 0) {
+      const mesh = intersects[0].object;
+      
+      if (this.hoveredMesh !== mesh) {
+        // Unhighlight previous
+        this.clearHover();
+        
+        // Highlight new (only if not selected)
+        this.hoveredMesh = mesh;
+        if (mesh !== this.selectedMesh) {
+          mesh.userData.preHoverColor = mesh.material.color.getHex();
+          mesh.material.emissive.setHex(0x333333);
+        }
+        
+        // Callback
+        if (this.onFaceHover) {
+          this.onFaceHover(mesh.userData.faceIndex, mesh);
+        }
+      }
+      
+      this.canvas.style.cursor = 'pointer';
+    } else {
+      this.clearHover();
+      this.canvas.style.cursor = 'default';
+    }
+  }
+  
+  onMouseClick(event) {
+    if (!this.faceSelectionEnabled || !this.currentModel) return;
+    
+    // Calculate mouse position
+    const rect = this.canvas.getBoundingClientRect();
+    this.mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+    this.mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+    
+    // Update raycaster
+    this.raycaster.setFromCamera(this.mouse, this.camera);
+    
+    // Find intersections
+    const meshes = [];
+    this.currentModel.traverse((child) => {
+      if (child.isMesh) meshes.push(child);
+    });
+    
+    const intersects = this.raycaster.intersectObjects(meshes, false);
+    
+    if (intersects.length > 0) {
+      const mesh = intersects[0].object;
+      const faceIndex = mesh.userData.faceIndex;
+      
+      // Clear previous selection highlight
+      if (this.selectedMesh && this.selectedMesh !== mesh) {
+        this.selectedMesh.material.emissive.setHex(0x000000);
+      }
+      
+      // Set new selection
+      this.selectedMesh = mesh;
+      mesh.material.emissive.setHex(0x222222);
+      
+      // Get click position for popup
+      const clickPosition = {
+        x: event.clientX,
+        y: event.clientY
+      };
+      
+      // Callback with face info
+      if (this.onFaceClick) {
+        this.onFaceClick(faceIndex, mesh, clickPosition);
+      }
+    }
+  }
+  
+  clearHover() {
+    if (this.hoveredMesh && this.hoveredMesh !== this.selectedMesh) {
+      this.hoveredMesh.material.emissive.setHex(0x000000);
+    }
+    this.hoveredMesh = null;
+  }
+  
+  clearSelection() {
+    if (this.selectedMesh) {
+      this.selectedMesh.material.emissive.setHex(0x000000);
+      this.selectedMesh = null;
+    }
   }
   
   setupLighting() {
@@ -247,6 +375,114 @@ class Viewer3D {
         }
       });
     }
+  }
+  
+  // =============================================
+  // Face Selection Methods
+  // =============================================
+  
+  /**
+   * Enable face selection mode
+   * @param {Function} onClick - Callback when face is clicked (faceIndex, mesh, position)
+   * @param {Function} onHover - Callback when face is hovered (faceIndex, mesh)
+   */
+  enableFaceSelection(onClick, onHover = null) {
+    this.faceSelectionEnabled = true;
+    this.onFaceClick = onClick;
+    this.onFaceHover = onHover;
+  }
+  
+  /**
+   * Disable face selection mode
+   */
+  disableFaceSelection() {
+    this.faceSelectionEnabled = false;
+    this.onFaceClick = null;
+    this.onFaceHover = null;
+    this.clearHover();
+    this.clearSelection();
+    this.canvas.style.cursor = 'default';
+  }
+  
+  /**
+   * Set color for a specific face by index
+   * @param {number} faceIndex - Face index
+   * @param {string} color - Hex color
+   */
+  setFaceColor(faceIndex, color) {
+    if (!this.currentModel) return;
+    
+    this.currentModel.traverse((child) => {
+      if (child.isMesh && child.userData.faceIndex === faceIndex) {
+        child.material.color.set(color);
+      }
+    });
+  }
+  
+  /**
+   * Get the current color of a face
+   * @param {number} faceIndex - Face index
+   * @returns {string|null} Hex color or null if not found
+   */
+  getFaceColor(faceIndex) {
+    if (!this.currentModel) return null;
+    
+    let color = null;
+    this.currentModel.traverse((child) => {
+      if (child.isMesh && child.userData.faceIndex === faceIndex) {
+        color = '#' + child.material.color.getHexString();
+      }
+    });
+    return color;
+  }
+  
+  /**
+   * Apply saved colors to the model
+   * @param {Object} colors - Object with faceIndex: color pairs
+   */
+  applySavedColors(colors) {
+    if (!this.currentModel || !colors) return;
+    
+    this.currentModel.traverse((child) => {
+      if (child.isMesh && child.userData.faceIndex !== undefined) {
+        const savedColor = colors[child.userData.faceIndex];
+        if (savedColor) {
+          child.material.color.set(savedColor);
+        }
+      }
+    });
+  }
+  
+  /**
+   * Reset a specific face to its original color
+   * @param {number} faceIndex - Face index
+   */
+  resetFaceColor(faceIndex) {
+    if (!this.currentModel) return;
+    
+    this.currentModel.traverse((child) => {
+      if (child.isMesh && child.userData.faceIndex === faceIndex) {
+        if (child.userData.originalColor) {
+          child.material.color.set(child.userData.originalColor);
+        }
+      }
+    });
+  }
+  
+  /**
+   * Get the total number of faces in the current model
+   * @returns {number} Number of faces
+   */
+  getFaceCount() {
+    if (!this.currentModel) return 0;
+    
+    let count = 0;
+    this.currentModel.traverse((child) => {
+      if (child.isMesh && child.userData.faceIndex !== undefined) {
+        count++;
+      }
+    });
+    return count;
   }
   
   /**
